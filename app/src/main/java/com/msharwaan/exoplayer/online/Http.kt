@@ -37,6 +37,31 @@ class Http(
     fun bytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray =
         call(Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.get().build()) { it.body?.bytes() ?: ByteArray(0) }
 
+    /**
+     * Streams [url] into [into] (a large file, never all in memory), reporting bytes so far and
+     * the total when the server says. The file is left partial if the copy fails.
+     */
+    fun download(url: String, into: java.io.File, progress: (done: Long, total: Long) -> Unit, cancelled: () -> Boolean = { false }) {
+        call(Request.Builder().url(url).get().build()) { response ->
+            val body = response.body ?: throw IOException("empty download from ${'$'}{response.request.url.host}")
+            val total = body.contentLength()
+            into.outputStream().use { out ->
+                body.byteStream().use { input ->
+                    val buf = ByteArray(1 shl 16)
+                    var done = 0L
+                    while (true) {
+                        if (cancelled()) throw java.io.InterruptedIOException("cancelled")
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        progress(done, total)
+                    }
+                }
+            }
+        }
+    }
+
     private fun text(request: Request): String = call(request) { it.body?.string().orEmpty() }
 
     private fun <T> call(request: Request, read: (Response) -> T): T {

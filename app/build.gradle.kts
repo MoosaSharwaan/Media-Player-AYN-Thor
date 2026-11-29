@@ -13,8 +13,8 @@ android {
         applicationId = "com.msharwaan.exoplayer"
         minSdk = 29
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.0.7"
+        versionCode = 9
+        versionName = "1.0.8"
     }
 
     // One debug key for every build, here and on GitHub, so each release installs over the
@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.androidx.media3.session)
     // FFmpeg audio decoders (DTS, TrueHD, AC3…) for what the device can't decode itself (D28). GPL-3.0, as is this app (D34).
     implementation(project(":ffmpeg"))
+    // Subtitles from the sound, on the Thor (D58): whisper.cpp (MIT) and FFmpeg.
+    implementation(project(":speech"))
     // Fetch info and Find subtitles only (D32).
     implementation(libs.okhttp)
     implementation(libs.androidx.room.runtime)

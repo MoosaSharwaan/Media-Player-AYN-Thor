@@ -2,7 +2,6 @@ package com.msharwaan.exoplayer.online
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.msharwaan.exoplayer.data.AppDatabase
 import com.msharwaan.exoplayer.data.MediaFile
+import com.msharwaan.exoplayer.library.SubtitleSaving
 import com.msharwaan.exoplayer.data.SubtitleFile
 import com.msharwaan.exoplayer.input.PadAction
 import com.msharwaan.exoplayer.ui.Legend
@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.IOException
 import java.util.Locale
 
@@ -171,24 +170,10 @@ class FindSubtitlesModel(
     }
 
     /** Saves "Name.en.srt" in the video's own folder, through the folder access you gave (D37). */
-    private fun saveNextToVideo(f: MediaFile, lang: String, bytes: ByteArray): Uri? = runCatching {
-        // The video's own address carries the folder access it was found through (any library, D52).
-        val video = Uri.parse(f.uri)
-        val tree = DocumentsContract.buildTreeDocumentUri(video.authority, DocumentsContract.getTreeDocumentId(video))
-        val docId = DocumentsContract.getDocumentId(video)
-        val parentId = docId.substringBeforeLast('/', "").ifEmpty { DocumentsContract.getTreeDocumentId(tree) }
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
-        val name = f.fileName.substringBeforeLast('.') + ".$lang.srt"
-        val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/x-subrip", name) ?: return null
-        context.contentResolver.openOutputStream(doc)?.use { it.write(bytes) } ?: return null
-        doc
-    }.getOrNull()
+    private fun saveNextToVideo(f: MediaFile, lang: String, bytes: ByteArray): Uri? =
+        SubtitleSaving.nextToVideo(context, f, f.fileName.substringBeforeLast('.') + ".$lang.srt", bytes)
 
-    private fun saveInApp(f: MediaFile, lang: String, bytes: ByteArray): Uri {
-        val file = File(File(context.filesDir, "subtitles").apply { mkdirs() }, "${f.id}.$lang.srt")
-        file.writeBytes(bytes)
-        return Uri.fromFile(file)
-    }
+    private fun saveInApp(f: MediaFile, lang: String, bytes: ByteArray): Uri = SubtitleSaving.inApp(context, f, "$lang.srt", bytes)
 }
 
 /** Bottom screen for Find subtitles. The top screen keeps showing the film. */

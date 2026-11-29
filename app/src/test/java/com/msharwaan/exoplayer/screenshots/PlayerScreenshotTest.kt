@@ -79,6 +79,12 @@ class PlayerScreenshotTest {
     @Test
     fun episodeBottom() = Screens.shoot(rule, "player_bottom_episode", Panel.BOTTOM) { PlayerBottom(episode.copy(paused = true), 150, {}, {}, {}) }
 
+    /** Start's menu on a video with no English subtitles, while they're made from its sound (D58). */
+    @Test
+    fun settingsPanelMakingSubtitles() = Screens.shoot(rule, "player_bottom_settings_subtitles", Panel.BOTTOM) {
+        PlayerBottom(movie.copy(panelRow = 7, makeSubtitles = "Listening… 42 %"), 65, {}, {}, {})
+    }
+
     @Test
     fun settingsPanel() = Screens.shoot(rule, "player_bottom_settings", Panel.BOTTOM) {
         PlayerBottom(

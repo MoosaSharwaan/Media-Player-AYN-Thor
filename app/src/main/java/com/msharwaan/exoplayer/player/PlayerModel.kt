@@ -65,6 +65,11 @@ data class PlayerUi(
     val watched: Boolean = false,
     /** Playback settings open (Start), with this row focused; null when closed. */
     val panelRow: Int? = null,
+    /**
+     * The last row of playback settings, English subtitles (D58): "Make from audio", or how far
+     * making them has got. Null hides the row: the video already has English subtitles.
+     */
+    val makeSubtitles: String? = null,
     /** What's decoding this file and how it's going, shown when paused: "Video  FFmpeg mpeg4 · 720×400 · …". */
     val playbackInfo: String? = null,
 )
@@ -367,11 +372,13 @@ class PlayerModel(
         val panel = _ui.value.panelRow
         if (panel != null) {
             val rows = PlaybackSettings.Row.entries
+            val count = rows.size + if (_ui.value.makeSubtitles != null) 1 else 0
+            val onMake = panel >= rows.size
             when (action) {
                 PadAction.UP -> _ui.update { it.copy(panelRow = (panel - 1).coerceAtLeast(0)) }
-                PadAction.DOWN -> _ui.update { it.copy(panelRow = (panel + 1).coerceAtMost(rows.size - 1)) }
-                PadAction.LEFT -> changeSetting(rows[panel], -1)
-                PadAction.RIGHT, PadAction.A -> changeSetting(rows[panel], 1)
+                PadAction.DOWN -> _ui.update { it.copy(panelRow = (panel + 1).coerceAtMost(count - 1)) }
+                PadAction.LEFT -> if (!onMake) changeSetting(rows[panel], -1)
+                PadAction.RIGHT, PadAction.A -> if (onMake) pressMakeSubtitles() else changeSetting(rows[panel], 1)
                 PadAction.L1 -> seekBy(-10_000)
                 PadAction.R1 -> seekBy(10_000)
                 PadAction.B, PadAction.START -> closeSettings()
@@ -462,6 +469,46 @@ class PlayerModel(
 
     fun closeSettings() = _ui.update { it.copy(panelRow = null) }
 
+    // ---- English subtitles from the sound (D58) ----
+
+    /** Make English subtitles for [fileId] from audio in [language] (null when unknown), or stop. */
+    var onMakeSubtitles: (fileId: Long, language: String?) -> Unit = { _, _ -> }
+    var onStopMakingSubtitles: () -> Unit = {}
+
+    /** What the maker is doing, for which video; set by the app. */
+    private var makerStatus: Pair<Long, String>? = null
+    private var hasEnglish = true
+
+    fun showMakerStatus(fileId: Long?, text: String?) {
+        makerStatus = if (fileId != null && text != null) fileId to text else null
+        updateMakeRow()
+    }
+
+    private fun updateMakeRow() {
+        val status = makerStatus?.takeIf { it.first == file?.id }?.second
+        val row = when {
+            status != null -> status
+            hasEnglish -> null
+            else -> "Make from audio"
+        }
+        _ui.update { ui ->
+            val panel = ui.panelRow?.coerceAtMost(PlaybackSettings.Row.entries.size - (if (row == null) 1 else 0))
+            ui.copy(makeSubtitles = row, panelRow = panel)
+        }
+    }
+
+    /** The row's button: start making them, or stop when they're being made for this video. */
+    fun pressMakeSubtitles() {
+        val id = file?.id ?: return
+        _ui.update { it.copy(panelRow = PlaybackSettings.Row.entries.size) }
+        if (makerStatus?.first == id) onStopMakingSubtitles() else onMakeSubtitles(id, audioLanguage())
+    }
+
+    /** The language of the audio track playing ("ja"), when the file says. */
+    private fun audioLanguage(): String? = player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_AUDIO }
+        .firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+
     fun changeSetting(row: PlaybackSettings.Row, dir: Int) {
         _ui.update { it.copy(panelRow = PlaybackSettings.Row.entries.indexOf(row)) }
         applySettings(_settings.value.step(row, dir), save = true)
@@ -508,6 +555,9 @@ class PlayerModel(
         }
         val previous = subtitleChoices.getOrNull(subtitleIndex)
         subtitleChoices = listOf(SubtitleChoice.Off) + ownSubtitleFiles.map { SubtitleChoice.OwnFile(it) } + embedded
+        hasEnglish = ownSubtitleFiles.any { isEnglish(it.language) } ||
+            embedded.any { c -> isEnglish(c.group.getTrackFormat(c.index).language) }
+        updateMakeRow()
         if (previous == null || previous == SubtitleChoice.Off && subtitleChoices.size > 1 && _subtitle.value == null && !userChoseOff) {
             // First time: pick the first subtitle there is.
             selectSubtitle(if (subtitleChoices.size > 1) 1 else 0)
@@ -748,7 +798,17 @@ class PlayerModel(
         /** The Up next card appears this long before the end, if no credits marker is known. */
         const val UP_NEXT_BEFORE_END_MS = 30_000L
 
-        private fun labelOf(s: SubtitleFile): String =
-            listOfNotNull(s.language?.uppercase(), s.fileName.substringAfterLast('.').uppercase()).joinToString(" · ")
+        private fun labelOf(s: SubtitleFile): String {
+            val language = s.language?.removeSuffix("-audio")
+            // Made from the sound on the Thor (D58), whether the app just made it or a scan found the file.
+            if (s.source == "made" || s.language?.endsWith("-audio") == true) return listOfNotNull(language?.uppercase(), "From audio").joinToString(" · ")
+            return listOfNotNull(language?.uppercase(), s.fileName.substringAfterLast('.').uppercase()).joinToString(" · ")
+        }
+
+        /** "en", "eng", "en-US", "en-audio": English. */
+        internal fun isEnglish(language: String?): Boolean {
+            val l = language?.lowercase() ?: return false
+            return l == "en" || l == "eng" || l.startsWith("en-") || l.startsWith("en_")
+        }
     }
 }
