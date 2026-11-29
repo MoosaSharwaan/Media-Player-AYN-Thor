@@ -104,6 +104,42 @@ class SubtitleMakerTest {
         collector.cancel(); endCollector.cancel()
     }
 
+    /** v1.0.8 crashed on text like this under CheckJNI: it now comes over as bytes (D58). */
+    @Test
+    fun brokenTextFromWhisperIsDecodedNotFatal() {
+        val heard = mutableListOf<String>()
+        val listener = object : SpeechNative.Listener {
+            override fun onProgress(stage: Int, percent: Int) = Unit
+            override fun onSegment(startMs: Long, endMs: Long, text: String) { heard += text }
+            override fun onLanguage(code: String) = Unit
+            override fun isCancelled() = false
+        }
+        // A 4-byte emoji, and a Japanese character cut after its first byte.
+        listener.onSegmentBytes(0, 1, "Nice 😊".toByteArray())
+        listener.onSegmentBytes(1, 2, byteArrayOf('O'.code.toByte(), 'k'.code.toByte(), 0xE3.toByte()))
+        assertEquals(listOf("Nice 😊", "Ok"), heard)
+    }
+
+    @Test
+    fun aRunTheAppDiedInIsReportedOnce() {
+        val maker = SubtitleMaker(context, db, work, online, readyModels()) { _, _, _, _, _, _, _ -> SpeechNative.OK }
+        assertNull(maker.lastRunDied())
+        context.getSharedPreferences("speech", Context.MODE_PRIVATE).edit().putLong("running", 7L).commit()
+        assertTrue(maker.lastRunDied()!!.startsWith("Making English subtitles stopped when the app closed unexpectedly"))
+        assertNull("said once", maker.lastRunDied())
+    }
+
+    @Test
+    fun aFinishedRunLeavesNoMarker() {
+        val maker = SubtitleMaker(context, db, work, online, readyModels()) { _, _, _, _, _, _, l ->
+            // A progress update that fails (Android refusing the service) must not end the run.
+            l.onProgress(SpeechNative.STAGE_LISTEN, 10); l.onSegment(0, 2_000, "Hello there."); SpeechNative.OK
+        }
+        maker.start(video().id, "ja")
+        waitFor(maker)
+        assertNull(maker.lastRunDied())
+    }
+
     @Test
     fun englishSpeechIsWrittenAsSaid() {
         var translate: Boolean? = null

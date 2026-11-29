@@ -69,6 +69,34 @@ class DiagnosticsModel(private val context: Context) {
     /** The app's version first, so a photo of this page says which build is installed. */
     val firmware: String = "Exo Player ${appVersion()} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} · ${Build.DISPLAY}"
 
+    /**
+     * How the app last ended, newest first, from Android's own record (kept across updates): a
+     * crash on the Thor can be read here and reported without a computer.
+     */
+    val lastExits: List<String> by lazy {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@lazy emptyList()
+        runCatching {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val time = java.text.SimpleDateFormat("MMM d HH:mm", java.util.Locale.ENGLISH)
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 5).map { e ->
+                val reason = when (e.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE CRASH"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW MEMORY"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "NOT RESPONDING"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "SIGNAL ${e.status}"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "TOO MUCH CPU"
+                    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "closed by you"
+                    android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "force stopped"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "exited"
+                    else -> "reason ${e.reason}"
+                }
+                val memory = e.pss.takeIf { it > 0 }?.let { " · ${it / 1024} MB" }.orEmpty()
+                "${time.format(java.util.Date(e.timestamp))}  $reason$memory  ${e.description.orEmpty().take(160)}"
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private fun appVersion(): String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
 
     private val _keyLog = MutableStateFlow<List<String>>(emptyList())

@@ -15,13 +15,25 @@ object SpeechNative {
     const val STAGE_AUDIO = 0
     const val STAGE_LISTEN = 1
 
-    /** Called from the native thread that [listen] runs on. */
+    /**
+     * Called from the native thread that [listen] runs on. Nothing may be thrown back into the
+     * native code: the byte forms below catch everything, and a throw counts as Stop.
+     */
     interface Listener {
         fun onProgress(stage: Int, percent: Int)
         fun onSegment(startMs: Long, endMs: Long, text: String)
         fun onLanguage(code: String)
         fun isCancelled(): Boolean
+
+        /** Whisper's text as UTF-8 bytes, which may be cut mid-character: decoded leniently. */
+        fun onSegmentBytes(startMs: Long, endMs: Long, text: ByteArray) =
+            onSegment(startMs, endMs, decode(text))
+
+        fun onLanguageBytes(code: ByteArray) = onLanguage(decode(code))
     }
+
+    /** UTF-8 with any broken characters left out. */
+    fun decode(bytes: ByteArray): String = String(bytes, Charsets.UTF_8).replace("\uFFFD", "")
 
     private val loaded: Boolean by lazy { runCatching { System.loadLibrary("speechJNI") }.isSuccess }
 

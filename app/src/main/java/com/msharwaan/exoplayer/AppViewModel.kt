@@ -188,6 +188,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         player.onStopMakingSubtitles = { exo.maker.stop(); showNotice("Stopping…") }
         viewModelScope.launch { exo.maker.status.collect { player.showMakerStatus(it?.fileId, it?.text) } }
+        // The app ended mid-run last time: say so, and why (D58).
+        exo.maker.lastRunDied()?.let(::showNotice)
         viewModelScope.launch { exo.maker.made.collect { player.addSubtitle(it) } }
         // Fetch info's progress and its end, from the background runner. Making subtitles
         // reports through its own row in the player instead (D58).
