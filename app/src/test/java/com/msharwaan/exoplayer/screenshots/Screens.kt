@@ -23,7 +23,7 @@ typealias Rule = AndroidComposeTestRule<*, ComponentActivity>
 /** Renders a screen at the Thor's real pixel sizes and saves it under app/build/screenshots. */
 object Screens {
     /** Top screen 1920 × 1080 px, bottom screen 1240 × 1080 px, both drawn at density 2. */
-    enum class Panel(val widthDp: Int, val heightDp: Int) { TOP(960, 540), BOTTOM(620, 540) }
+    enum class Panel(val widthDp: Int, val heightDp: Int) { TOP(960, 540), BOTTOM(620, 540), SMALL_BOTTOM(472, 411) }
 
     /**
      * Robolectric's native library caches Java classes (JniConstants) the first time a buffer

@@ -68,7 +68,9 @@ class BackgroundWork(private val context: Context) {
             try {
                 message = block { text ->
                     _progress.value = text
-                    WorkService.show(context, text, title)
+                    // The service is already up: only its notification changes. Starting it again
+                    // from the background can be refused (Android 12+), which crashed v1.0.8 (D58).
+                    WorkService.update(context, text, title)
                 }
             } finally {
                 runCatching { if (wake?.isHeld == true) wake.release() }
@@ -116,8 +118,16 @@ class WorkService : Service() {
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_TITLE = "title"
 
+        /** Starts the service; called on a button press, with the app on screen. */
         fun show(context: Context, text: String, title: String = "Fetch info") {
-            ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_TITLE, title))
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_TITLE, title))
+            }
+        }
+
+        /** New progress on the running service's notification. */
+        fun update(context: Context, text: String, title: String = "Fetch info") {
+            runCatching { context.getSystemService(NotificationManager::class.java)?.notify(ONGOING_ID, notification(context, text, ongoing = true, title = title)) }
         }
 
         fun stop(context: Context) {

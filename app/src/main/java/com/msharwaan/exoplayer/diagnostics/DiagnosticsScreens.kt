@@ -39,6 +39,9 @@ fun DiagnosticsTop(model: DiagnosticsModel) {
         model.codecs.forEach { c -> Mono("${c.mime.padEnd(22)} ${if (c.hardware) "HARDWARE" else "software"}  ${c.name}") }
         Mono("FFmpeg audio: ${model.ffmpegAudio}")
         Mono("FFmpeg video: ${model.ffmpegVideo}")
+        Text("How the app last ended", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (model.lastExits.isEmpty()) Mono("Nothing recorded.")
+        model.lastExits.forEach { Mono(it) }
     }
 }
 

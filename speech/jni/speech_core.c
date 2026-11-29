@@ -50,8 +50,8 @@ static int matches(const char *list, const char *tag) {
 
 static int append(float **buf, int *n, int *cap, const float *src, int count) {
     if (*n + count > *cap) {
-        int next = *cap ? *cap : RATE * 60;
-        while (next < *n + count) next *= 2;
+        int next = *cap ? *cap + *cap / 4 : RATE * 60;
+        while (next < *n + count) next += next / 4;
         float *grown = realloc(*buf, (size_t) next * sizeof(float));
         if (!grown) return -1;
         *buf = grown;
@@ -105,6 +105,13 @@ int sp_decode_audio(int fd, const char *languages, float **out, int *n, const sp
     if (avcodec_open2(dec, codec, NULL) < 0) { result = SP_NO_AUDIO; goto done; }
 
     int64_t duration = fmt->duration > 0 ? fmt->duration : 0;
+    // Room for the whole sound up front (from the length the file gives), so a long film never
+    // needs a copy twice its size while growing.
+    if (duration > 0 && duration < (int64_t) 6 * 3600 * AV_TIME_BASE) {
+        cap = (int) (duration * RATE / AV_TIME_BASE) + 2 * RATE;
+        *out = malloc((size_t) cap * sizeof(float));
+        if (!*out) { cap = 0; goto done; }
+    }
     int eof = 0;
     while (!eof) {
         if (cb && cb->cancelled && cb->cancelled(cb->user)) { result = SP_CANCELLED; goto done; }

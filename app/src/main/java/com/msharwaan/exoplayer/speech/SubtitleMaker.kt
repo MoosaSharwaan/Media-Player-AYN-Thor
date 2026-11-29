@@ -56,6 +56,38 @@ class SubtitleMaker(
 
     private val cancelled = AtomicBoolean(false)
 
+    /** Which video is being worked on, kept on disk: still there at the next start means the app died mid-run. */
+    private val marker = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
+
+    /**
+     * Once, at start: if the app ended while making subtitles, why (from Android's record of how
+     * the app last ended), so it can be said and reported. Null when the last run finished.
+     */
+    fun lastRunDied(): String? {
+        val fileId = marker.getLong(KEY_RUNNING, 0L)
+        if (fileId == 0L) return null
+        marker.edit().remove(KEY_RUNNING).apply()
+        val why = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) null else runCatching {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.let { e ->
+                listOfNotNull(reasonName(e.reason), e.description?.take(120)).joinToString(": ")
+            }
+        }.getOrNull()
+        return "Making English subtitles stopped when the app closed unexpectedly" + (why?.let { " ($it)" } ?: "") +
+            ". Nothing was saved; the video is fine. Press it again to retry."
+    }
+
+    private fun reasonName(reason: Int): String = when (reason) {
+        android.app.ApplicationExitInfo.REASON_CRASH -> "crash"
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+        android.app.ApplicationExitInfo.REASON_ANR -> "not responding"
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> "stopped by Android"
+        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "too much battery or CPU"
+        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "closed"
+        else -> "reason $reason"
+    }
+
     /**
      * Starts on [fileId], whose sound is in [audioLanguage] ("ja") when the file says. Returns a
      * notice when it can't start, null when it has.
@@ -72,9 +104,13 @@ class SubtitleMaker(
         _status.value = Status(fileId, "Starting…")
         val started = work.start("Making English subtitles…", title = "English subtitles", maxRunMs = MAX_RUN_MS) { progress ->
             fun say(text: String) { _status.value = Status(fileId, text); progress(text) }
+            marker.edit().putLong(KEY_RUNNING, fileId).commit()
             try {
                 make(fileId, language, ::say)
+            } catch (e: Exception) {
+                "Making subtitles didn't work for this video."
             } finally {
+                marker.edit().remove(KEY_RUNNING).commit()
                 _status.value = null
             }
         }
@@ -100,10 +136,11 @@ class SubtitleMaker(
         val lines = mutableListOf<Line>()
         var heard: String? = null
         var lastText = ""
+        // Runs on the native thread: nothing here may throw back into it.
         val listener = object : SpeechNative.Listener {
             override fun onProgress(stage: Int, percent: Int) {
                 val text = if (stage == SpeechNative.STAGE_AUDIO) "Reading the sound… $percent %" else "Listening… $percent %"
-                if (text != lastText) { lastText = text; say(text) }
+                if (text != lastText) { lastText = text; runCatching { say(text) } }
             }
             override fun onSegment(startMs: Long, endMs: Long, text: String) { lines += Line(startMs, endMs, text) }
             override fun onLanguage(code: String) { heard = code }
@@ -148,6 +185,7 @@ class SubtitleMaker(
         /** A long film on the Thor: well under this. The wake lock never outlives it. */
         const val MAX_RUN_MS = 3 * 60 * 60 * 1000L
         private const val STOPPED = "Stopped making subtitles. Nothing was saved."
+        private const val KEY_RUNNING = "running"
 
         /** "ja" → "ja,jpn": the tags an audio track's language can be written with. */
         fun trackLanguagesOf(language: String?): String? {

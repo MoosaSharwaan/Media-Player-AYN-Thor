@@ -59,6 +59,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import com.msharwaan.exoplayer.browse.ProgressBar
@@ -242,8 +251,36 @@ fun PlayerBottom(
         return
     }
     fun focused(b: PlayerButton) = ui.focus == b
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // The controls scroll when the bottom screen is short (Display size), following the focused
+    // row; the legend stays put underneath.
+    val scroll = rememberScrollState()
+    // Each row's top and bottom inside the scrolling column, in pixels.
+    val rowTop = remember { IntArray(5) }
+    val rowBottom = remember { IntArray(5) }
+    LaunchedEffect(ui.focus.row) {
+        withFrameNanos { } // after the first layout, so the rows have their places
+        val i = ui.focus.row
+        val view = scroll.viewportSize
+        val target = when {
+            i == 0 -> 0
+            rowBottom[i] > scroll.value + view -> rowBottom[i] - view
+            rowTop[i] < scroll.value -> rowTop[i]
+            else -> return@LaunchedEffect
+        }
+        scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue))
+    }
+    // Places are measured inside the column's padding; the scroll counts from its outer edge.
+    val padTop = with(LocalDensity.current) { 28.dp.roundToPx() }
+    val padBottom = with(LocalDensity.current) { 12.dp.roundToPx() }
+    fun row(i: Int) = Modifier.onPlaced { c ->
+        rowTop[i] = padTop + c.positionInParent().y.toInt()
+        rowBottom[i] = rowTop[i] + c.size.height + if (i == rowTop.size - 1) padBottom else 0
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Tap or drag along the bar to jump there.
                 var barWidth by remember { mutableFloatStateOf(1f) }
@@ -264,7 +301,7 @@ fun PlayerBottom(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(row(0), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ui.isEpisode) {
                     PanelButton("‹ Prev", Modifier.width(96.dp).alpha(if (ui.hasPrev) 1f else 0.35f), focused = focused(PlayerButton.PREV), enabled = ui.hasPrev) {
                         onPress(PlayerButton.PREV)
@@ -280,12 +317,12 @@ fun PlayerBottom(
                     }
                 }
             }
-            VolumeRow(volume, focused(PlayerButton.VOLUME_DOWN), focused(PlayerButton.VOLUME_UP), onPress)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(row(1)) { VolumeRow(volume, focused(PlayerButton.VOLUME_DOWN), focused(PlayerButton.VOLUME_UP), onPress) }
+            Row(row(2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PanelButton("Play from start", Modifier.weight(1f), focused = focused(PlayerButton.FROM_START)) { onPress(PlayerButton.FROM_START) }
                 PanelButton(if (ui.watched) "Mark unwatched" else "Mark watched", Modifier.weight(1f), focused = focused(PlayerButton.MARK_WATCHED), keyHint = "Y") { onPress(PlayerButton.MARK_WATCHED) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(row(3), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LabelledButton("Audio", ui.audioLabel, Modifier.weight(1f), focused(PlayerButton.AUDIO)) { onPress(PlayerButton.AUDIO) }
                 LabelledButton(
                     "Subtitles", ui.subtitleLabel, Modifier.weight(1f), focused(PlayerButton.SUBTITLES),
@@ -293,7 +330,7 @@ fun PlayerBottom(
                 ) { onPress(PlayerButton.SUBTITLES) }
             }
             Row(
-                Modifier.alpha(if (ui.subtitleOn) 1f else 0.35f),
+                row(4).alpha(if (ui.subtitleOn) 1f else 0.35f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -308,8 +345,9 @@ fun PlayerBottom(
                 PanelButton("+ 50 ms", Modifier.width(120.dp), focused = focused(PlayerButton.DELAY_PLUS), enabled = ui.subtitleOn) { onPress(PlayerButton.DELAY_PLUS) }
             }
         }
-        Box(Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 30.dp)) {
-            Legend("L1" to "−10 s", "R1" to "+10 s", "▷" to "Settings", "B" to "Back")
+        // Clear of the ⏻ and ✎ corner buttons the bottom root draws on the right; B is Back everywhere (D20).
+        Box(Modifier.padding(start = 28.dp, end = 140.dp, bottom = 30.dp).heightIn(min = 24.dp)) {
+            Legend("L1" to "−10 s", "R1" to "+10 s", "▷" to "Settings")
         }
     }
 }
@@ -343,53 +381,54 @@ private fun VolumeRow(percent: Int, minusFocused: Boolean, plusFocused: Boolean,
     }
 }
 
-/** Playback settings (Start): each row changes with ◀ ▶ or A; B or Start closes. */
+/**
+ * Playback settings (Start): each row changes with ◀ ▶ or A; B or Start closes. The rows scroll
+ * under a fixed heading and legend, following the focused row, so all of them can be reached
+ * however much room the bottom screen gives (Display size, and the English subtitles row, D58).
+ */
 @Composable
 private fun SettingsPanel(
     s: PlaybackSettings, focus: Int, onSetting: (PlaybackSettings.Row, Int) -> Unit, onClose: () -> Unit,
     makeSubtitles: String? = null, onMakeSubtitles: () -> Unit = {},
 ) {
-    // With the English subtitles row, eight rows: a little tighter so the legend still fits (rows stay 48 dp, rule R6).
-    val tight = makeSubtitles != null
-    val rowHeight = if (tight) 48.dp else 50.dp
-    Column(
-        Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = if (tight) 14.dp else 22.dp, bottom = if (tight) 10.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (tight) 5.dp else 8.dp),
-    ) {
+    val list = rememberLazyListState()
+    LaunchedEffect(focus) { list.animateScrollToItem(focus) }
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Playback settings", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Done", color = Palette.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onClose).padding(8.dp))
         }
-        PlaybackSettings.Row.entries.forEachIndexed { i, row ->
-            val shape = RoundedCornerShape(12.dp)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = rowHeight).background(Palette.Panel, shape)
-                    .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("◀", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, -1) }.padding(horizontal = 12.dp, vertical = if (tight) 10.dp else 12.dp))
-                Text(row.label, color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(s.valueOf(row), color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Text("▶", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, 1) }.padding(horizontal = 12.dp, vertical = if (tight) 10.dp else 12.dp))
+        LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(PlaybackSettings.Row.entries) { i, row ->
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Palette.Panel, shape)
+                        .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("◀", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, -1) }.padding(horizontal = 12.dp, vertical = 11.dp))
+                    Text(row.label, color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(s.valueOf(row), color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("▶", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, 1) }.padding(horizontal = 12.dp, vertical = 11.dp))
+                }
+            }
+            // English subtitles from the sound (D58): only when the video has none in English.
+            if (makeSubtitles != null) item {
+                val i = PlaybackSettings.Row.entries.size
+                val shape = RoundedCornerShape(12.dp)
+                val working = makeSubtitles != "Make from audio"
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Palette.Panel, shape)
+                        .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape)
+                        .clickable(onClick = onMakeSubtitles).padding(start = 46.dp, end = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("English subtitles", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(makeSubtitles, color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    if (working && i == focus) Text("  A stops", color = Palette.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                }
             }
         }
-        // English subtitles from the sound (D58): only when the video has none in English.
-        if (makeSubtitles != null) {
-            val i = PlaybackSettings.Row.entries.size
-            val shape = RoundedCornerShape(12.dp)
-            val working = makeSubtitles != "Make from audio"
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = rowHeight).background(Palette.Panel, shape)
-                    .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape)
-                    .clickable(onClick = onMakeSubtitles).padding(start = 46.dp, end = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("English subtitles", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(makeSubtitles, color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                if (working && i == focus) Text("  A stops", color = Palette.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-            }
-        }
-        Box(Modifier.weight(1f))
         Legend("◀▶" to "Change", "L1" to "−10 s", "R1" to "+10 s", "B" to "Close")
     }
 }
