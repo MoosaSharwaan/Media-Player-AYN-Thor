@@ -29,7 +29,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Work you started that should finish even if you leave the app (D48): Fetch info. It runs
+ * Work you started that should finish even if you leave the app (D48): Fetch info, and making
+ * subtitles from the sound (D58). It runs
  * in the app rather than a screen, with a foreground service and its notification keeping
  * it alive, and a wake lock so it carries on with the screen off. Nothing here starts by
  * itself (D32): only a button press calls [start], and all of it ends with the work.
@@ -48,20 +49,26 @@ class BackgroundWork(private val context: Context) {
     /** Set by the activity: when the app is on screen, the end is shown there, not as a notification. */
     @Volatile var appVisible = false
 
-    /** Starts [block]; false when something is already running. [block] reports progress and returns its final message. */
-    fun start(label: String, block: suspend (progress: (String) -> Unit) -> String): Boolean {
+    /** True while something runs. */
+    val busy: Boolean get() = _progress.value != null
+
+    /**
+     * Starts [block]; false when something is already running. [block] reports progress and
+     * returns its final message. [title] heads the notification; the wake lock never outlives [maxRunMs].
+     */
+    fun start(label: String, title: String = "Fetch info", maxRunMs: Long = MAX_RUN_MS, block: suspend (progress: (String) -> Unit) -> String): Boolean {
         if (_progress.value != null) return false
         _progress.value = label
-        WorkService.show(context, label)
+        WorkService.show(context, label, title)
         scope.launch {
             val wake = context.getSystemService(PowerManager::class.java)
-                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ExoPlayer:fetch-info")
-                ?.apply { setReferenceCounted(false); acquire(MAX_RUN_MS) }
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ExoPlayer:work")
+                ?.apply { setReferenceCounted(false); acquire(maxRunMs) }
             var message = "Stopped."
             try {
                 message = block { text ->
                     _progress.value = text
-                    WorkService.show(context, text)
+                    WorkService.show(context, text, title)
                 }
             } finally {
                 runCatching { if (wake?.isHeld == true) wake.release() }
@@ -92,8 +99,9 @@ class WorkService : Service() {
             return START_NOT_STICKY
         }
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Working…"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Fetch info"
         ServiceCompat.startForeground(
-            this, ONGOING_ID, notification(this, text, ongoing = true),
+            this, ONGOING_ID, notification(this, text, ongoing = true, title = title),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
         )
         // Not restarted by Android if it's ever stopped: the work belongs to this run of the app.
@@ -106,9 +114,10 @@ class WorkService : Service() {
         private const val DONE_ID = 2
         private const val ACTION_STOP = "stop"
         private const val EXTRA_TEXT = "text"
+        private const val EXTRA_TITLE = "title"
 
-        fun show(context: Context, text: String) {
-            ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java).putExtra(EXTRA_TEXT, text))
+        fun show(context: Context, text: String, title: String = "Fetch info") {
+            ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_TITLE, title))
         }
 
         fun stop(context: Context) {
@@ -120,10 +129,10 @@ class WorkService : Service() {
             context.getSystemService(NotificationManager::class.java)?.notify(DONE_ID, notification(context, text, ongoing = false))
         }
 
-        private fun notification(context: Context, text: String, ongoing: Boolean): Notification {
+        private fun notification(context: Context, text: String, ongoing: Boolean, title: String = "Fetch info"): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (nm?.getNotificationChannel(CHANNEL) == null) {
-                nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Fetch info", NotificationManager.IMPORTANCE_LOW))
+                nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Fetch info and subtitles", NotificationManager.IMPORTANCE_LOW))
             }
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -131,7 +140,7 @@ class WorkService : Service() {
             )
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(if (ongoing) "Exo Player · Fetch info" else "Exo Player")
+                .setContentTitle(if (ongoing) "Exo Player · $title" else "Exo Player")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setOngoing(ongoing)

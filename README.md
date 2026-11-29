@@ -27,6 +27,7 @@ The top screen never takes input; the controller and touch work on the bottom sc
 ## What it does
 
 **Library**
+- **English subtitles from the sound**: no English subtitles? Start › English subtitles has the Thor listen and write them, translating Japanese and other languages as it goes. Offline after a one-time 190 MB download; nothing runs unless you press it.
 - **Libraries**: keep films and work apart, each with its own folders, titles and Continue watching; L2 + R3 switches, and a passkey (a button combo) keeps one private (Settings › Libraries).
 - Pick your video folder once (SD card or internal). It finds every video, loose or in Show / Season folders, and reads names like `The.Dark.Knight.2008.1080p.mkv`, `Breaking.Bad.S02E05.mkv` and `[SubsPlease] Frieren - 12.mkv`.
 - Five tabs: **Continue watching**, **Movies**, **Series**, **Anime**, **Others**. Search (X), sort and filter (Select: A–Z, Recently added, Year, Unwatched only), and a folder browser (R2).
@@ -132,6 +133,8 @@ These are drawn by the app's own code at the Thor's pixel sizes, from its screen
 | [docs/research/thor-platform-and-issues.md](docs/research/thor-platform-and-issues.md) | What AYN publishes, firmware history, and issues other Thor developers hit |
 
 ## Credits and licence
+
+The `speech` module (English subtitles from the sound, D58) uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) with OpenAI's Whisper Small model (MIT) and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), downloaded on first use, and FFmpeg 6.0 to read the sound (see [speech/README.md](speech/README.md)).
 
 The `ffmpeg` module is Media3's FFmpeg extension (Apache 2.0) with video decoding added; it links [FFmpeg](https://ffmpeg.org/) 6.0 (LGPL 2.1 or later), built by `ffmpeg/build.sh` (see [ffmpeg/README.md](ffmpeg/README.md)).
 

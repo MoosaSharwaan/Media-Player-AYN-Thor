@@ -229,6 +229,7 @@ fun PlayerBottom(
     onSeek: (Float) -> Unit = {},
     onSetting: (PlaybackSettings.Row, Int) -> Unit = { _, _ -> },
     onCloseSettings: () -> Unit = {},
+    onMakeSubtitles: () -> Unit = {},
 ) {
     val upNext = ui.upNext
     if (upNext != null) {
@@ -237,7 +238,7 @@ fun PlayerBottom(
     }
     val panelRow = ui.panelRow
     if (panelRow != null) {
-        SettingsPanel(settings, panelRow, onSetting, onCloseSettings)
+        SettingsPanel(settings, panelRow, onSetting, onCloseSettings, ui.makeSubtitles, onMakeSubtitles)
         return
     }
     fun focused(b: PlayerButton) = ui.focus == b
@@ -344,8 +345,17 @@ private fun VolumeRow(percent: Int, minusFocused: Boolean, plusFocused: Boolean,
 
 /** Playback settings (Start): each row changes with ◀ ▶ or A; B or Start closes. */
 @Composable
-private fun SettingsPanel(s: PlaybackSettings, focus: Int, onSetting: (PlaybackSettings.Row, Int) -> Unit, onClose: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun SettingsPanel(
+    s: PlaybackSettings, focus: Int, onSetting: (PlaybackSettings.Row, Int) -> Unit, onClose: () -> Unit,
+    makeSubtitles: String? = null, onMakeSubtitles: () -> Unit = {},
+) {
+    // With the English subtitles row, eight rows: a little tighter so the legend still fits (rows stay 48 dp, rule R6).
+    val tight = makeSubtitles != null
+    val rowHeight = if (tight) 48.dp else 50.dp
+    Column(
+        Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = if (tight) 14.dp else 22.dp, bottom = if (tight) 10.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (tight) 5.dp else 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Playback settings", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Done", color = Palette.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onClose).padding(8.dp))
@@ -353,14 +363,30 @@ private fun SettingsPanel(s: PlaybackSettings, focus: Int, onSetting: (PlaybackS
         PlaybackSettings.Row.entries.forEachIndexed { i, row ->
             val shape = RoundedCornerShape(12.dp)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).background(Palette.Panel, shape)
+                Modifier.fillMaxWidth().heightIn(min = rowHeight).background(Palette.Panel, shape)
                     .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("◀", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, -1) }.padding(horizontal = 12.dp, vertical = 12.dp))
+                Text("◀", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, -1) }.padding(horizontal = 12.dp, vertical = if (tight) 10.dp else 12.dp))
                 Text(row.label, color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(s.valueOf(row), color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                Text("▶", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, 1) }.padding(horizontal = 12.dp, vertical = 12.dp))
+                Text("▶", color = Palette.Muted, fontSize = 16.sp, modifier = Modifier.clickable { onSetting(row, 1) }.padding(horizontal = 12.dp, vertical = if (tight) 10.dp else 12.dp))
+            }
+        }
+        // English subtitles from the sound (D58): only when the video has none in English.
+        if (makeSubtitles != null) {
+            val i = PlaybackSettings.Row.entries.size
+            val shape = RoundedCornerShape(12.dp)
+            val working = makeSubtitles != "Make from audio"
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = rowHeight).background(Palette.Panel, shape)
+                    .border(2.dp, if (i == focus) Palette.Accent else Palette.Line, shape)
+                    .clickable(onClick = onMakeSubtitles).padding(start = 46.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("English subtitles", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(makeSubtitles, color = if (i == focus) Palette.Accent else Palette.Ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                if (working && i == focus) Text("  A stops", color = Palette.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             }
         }
         Box(Modifier.weight(1f))

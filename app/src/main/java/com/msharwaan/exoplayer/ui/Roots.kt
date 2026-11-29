@@ -196,6 +196,7 @@ private fun BottomContent(vm: AppViewModel, route: Route, oneScreen: Boolean) {
                 PlayerBottom(
                     ui, volume, onPress = vm.player::press, onPlayNow = vm.player::playNow, onCancelUpNext = vm.player::cancelUpNext,
                     settings = settings, onSeek = vm.player::seekToFraction, onSetting = vm.player::changeSetting, onCloseSettings = vm.player::closeSettings,
+                    onMakeSubtitles = vm.player::pressMakeSubtitles,
                 )
                 // One screen: no ⏻ (there is no bottom screen to turn off), ✎ stays.
                 if (oneScreen) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { CornerButton("✎") { vm.openFixMatch() } }

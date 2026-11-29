@@ -98,6 +98,56 @@ class EmbeddedSubtitlesTest {
         assertEquals(false, TextCues.isDrawing("m 5 minutes left"))
     }
 
+    /** Opens [name] and waits until its tracks are known. */
+    private fun opened(name: String): Pair<PlayerModel, Long> {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val path = File(javaClass.classLoader!!.getResource("media/$name")!!.toURI())
+        val id = runBlocking {
+            db.library().insertFile(MediaFile(0, "file://${path.absolutePath}", "", name, path.length(), 1, "MOVIE", "m:t:", "T", null, null, null, false))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val model = PlayerModel(context, scope, db, PlaybackHolder(context), scope, {}, {})
+        model.open(id)
+        for (i in 0 until 100) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            Thread.sleep(20)
+            if (!model.player.currentTracks.isEmpty) break
+        }
+        return model to id
+    }
+
+    /** Make English subtitles (D58): offered in Start's menu only when there are none in English. */
+    @Test
+    fun makeEnglishSubtitlesRow() {
+        val (withEnglish, _) = opened("text-srt.mkv")
+        assertEquals(null, withEnglish.ui.value.makeSubtitles)
+        withEnglish.player.release()
+
+        val (model, id) = opened("audio-tracks.mkv")
+        assertEquals("Make from audio", model.ui.value.makeSubtitles)
+        var asked: Pair<Long, String?>? = null
+        model.onMakeSubtitles = { f, language -> asked = f to language }
+        model.onAction(com.msharwaan.exoplayer.input.PadAction.START)
+        repeat(20) { model.onAction(com.msharwaan.exoplayer.input.PadAction.DOWN) }
+        assertEquals("the last row", PlaybackSettings.Row.entries.size, model.ui.value.panelRow)
+        model.onAction(com.msharwaan.exoplayer.input.PadAction.A)
+        assertEquals(id, asked?.first)
+        // While they're made, the row shows how far it's got, and A stops.
+        var stopped = false
+        model.onStopMakingSubtitles = { stopped = true }
+        model.showMakerStatus(id, "Listening… 42 %")
+        assertEquals("Listening… 42 %", model.ui.value.makeSubtitles)
+        model.onAction(com.msharwaan.exoplayer.input.PadAction.A)
+        assertTrue(stopped)
+        // Made: they're added and picked, and the row goes.
+        model.showMakerStatus(null, null)
+        model.addSubtitle(com.msharwaan.exoplayer.data.SubtitleFile(1, id, "file:///none.srt", "T.en-audio.srt", "en", "made"))
+        assertEquals("EN · From audio", model.ui.value.subtitleLabel)
+        assertEquals(null, model.ui.value.makeSubtitles)
+        assertEquals(PlaybackSettings.Row.entries.size - 1, model.ui.value.panelRow)
+        model.player.release()
+    }
+
     @Test
     fun movTextInsideMp4() {
         val played = play("text-movtext.mp4")

@@ -1,0 +1,6 @@
+# The native library calls the listener's methods by name.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-keep class com.msharwaan.exoplayer.speech.SpeechNative$Listener { *; }
+-keep class * implements com.msharwaan.exoplayer.speech.SpeechNative$Listener { *; }

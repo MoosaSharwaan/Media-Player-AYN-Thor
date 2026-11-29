@@ -180,9 +180,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         player.onFindSubtitles = { navigator.push(Route.FindSubtitles(it)) }
-        // Fetch info's progress and its end, from the background runner.
+        // Make English subtitles (D58): only from the button in the player's Start menu.
+        player.onMakeSubtitles = { fileId, language ->
+            _notificationRequests.tryEmit(Unit)
+            exo.maker.start(fileId, language)?.let(::showNotice)
+                ?: showNotice("Making English subtitles. Keep watching, or leave the app: it carries on.")
+        }
+        player.onStopMakingSubtitles = { exo.maker.stop(); showNotice("Stopping…") }
+        viewModelScope.launch { exo.maker.status.collect { player.showMakerStatus(it?.fileId, it?.text) } }
+        viewModelScope.launch { exo.maker.made.collect { player.addSubtitle(it) } }
+        // Fetch info's progress and its end, from the background runner. Making subtitles
+        // reports through its own row in the player instead (D58).
         viewModelScope.launch {
             exo.work.progress.collect { text ->
+                if (text != null && exo.maker.status.value != null) return@collect
                 _fetching.value = text != null
                 browse.setFetching(text != null)
                 if (text != null) showNotice(text)
@@ -397,6 +408,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * The only way Browsing goes online.
      */
     fun fetchInfo() {
+        if (exo.maker.status.value != null) return showNotice("English subtitles are being made. Fetch info once they're done.")
         if (_fetching.value) return showNotice("Already fetching…")
         val fetch = exo.online.fetchInfo() ?: return showNotice("Add your TMDB API key in Settings first (press Start).")
         if (!exo.online.isConnected()) return showNotice("No internet connection. Fetch info needs one.")

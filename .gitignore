@@ -12,3 +12,4 @@ captures/
 .externalNativeBuild/
 .cxx/
 ffmpeg/build-native/
+speech/build-native/
