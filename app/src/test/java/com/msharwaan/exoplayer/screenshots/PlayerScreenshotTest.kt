@@ -79,6 +79,18 @@ class PlayerScreenshotTest {
     @Test
     fun episodeBottom() = Screens.shoot(rule, "player_bottom_episode", Panel.BOTTOM) { PlayerBottom(episode.copy(paused = true), 150, {}, {}, {}) }
 
+    /** A short bottom screen (a larger Display size): the controls scroll to the focused row, the legend stays (D59). */
+    @Test
+    fun smallBottomScrollsToSubtitleTiming() = Screens.shoot(rule, "player_bottom_small", Panel.SMALL_BOTTOM) {
+        PlayerBottom(movie.copy(focus = com.msharwaan.exoplayer.player.PlayerButton.DELAY_PLUS, subtitleOn = true), 65, {}, {}, {})
+    }
+
+    /** The same: Start's menu scrolls to its last row, English subtitles (D58, D59). */
+    @Test
+    fun smallBottomSettingsReachTheLastRow() = Screens.shoot(rule, "player_bottom_small_settings", Panel.SMALL_BOTTOM) {
+        PlayerBottom(movie.copy(panelRow = 7, makeSubtitles = "Make from audio"), 65, {}, {}, {})
+    }
+
     /** Start's menu on a video with no English subtitles, while they're made from its sound (D58). */
     @Test
     fun settingsPanelMakingSubtitles() = Screens.shoot(rule, "player_bottom_settings_subtitles", Panel.BOTTOM) {

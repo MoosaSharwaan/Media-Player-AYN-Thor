@@ -1,5 +1,7 @@
 package com.msharwaan.exoplayer.online
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,9 +73,11 @@ fun FixMatchBottom(model: FixMatchModel) {
         }
         when (ui.phase) {
             FixMatchUi.Phase.TYPING -> {
-                Field(ui.keyboard.text)
-                KeyboardView(ui.keyboard, onTap = model::onKeyTapped)
-                Box(Modifier.weight(1f))
+                // Scrolls when the bottom screen is short, keeping the legend in view.
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Field(ui.keyboard.text)
+                    KeyboardView(ui.keyboard, onTap = model::onKeyTapped)
+                }
                 Legend("A" to "Type", "X" to "Delete", "▷" to "Search", "B" to "Back")
             }
             FixMatchUi.Phase.SEARCHING, FixMatchUi.Phase.APPLYING -> {
