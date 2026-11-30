@@ -148,6 +148,39 @@ class EmbeddedSubtitlesTest {
         model.player.release()
     }
 
+    /** A video whose subtitles were made from its sound (D58) opens and shows them. */
+    @Test
+    fun aVideoWithMadeSubtitlesOpens() {
+        val lines = (0 until 400).map { i -> com.msharwaan.exoplayer.speech.Line(i * 3_000L, i * 3_000L + 2_500, "Line $i, with a comma — and ♪ music, \"quotes\" & 😊.") }
+        val srt = File(context.cacheDir, "T.en-audio.srt").apply { writeText(com.msharwaan.exoplayer.speech.MadeSubtitles.toSrt(com.msharwaan.exoplayer.speech.MadeSubtitles.clean(lines))) }
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val path = File(javaClass.classLoader!!.getResource("media/audio-tracks.mkv")!!.toURI())
+        val id = runBlocking {
+            db.library().insertFile(MediaFile(0, "file://${path.absolutePath}", "", "T.mkv", path.length(), 1, "MOVIE", "m:t:", "T", null, null, null, false))
+        }
+        runBlocking {
+            db.library().insertSubtitles(
+                listOf(
+                    com.msharwaan.exoplayer.data.SubtitleFile(mediaFileId = id, uri = "file://${srt.absolutePath}", fileName = "T.en-audio.srt", language = "en", source = "made"),
+                    // The same file found by the next scan.
+                    com.msharwaan.exoplayer.data.SubtitleFile(mediaFileId = id, uri = "file://${srt.absolutePath}", fileName = "T.en-audio.srt", language = "en-audio"),
+                ),
+            )
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val model = PlayerModel(context, scope, db, PlaybackHolder(context), scope, {}, {})
+        model.open(id)
+        var shown: String? = null
+        for (i in 0 until 60) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            Thread.sleep(20)
+            if (shown == null) shown = model.subtitle.value
+        }
+        assertEquals("EN · From audio", model.ui.value.subtitleLabel)
+        assertTrue(shown, shown?.startsWith("Line ") == true)
+        model.player.release()
+    }
+
     @Test
     fun movTextInsideMp4() {
         val played = play("text-movtext.mp4")
