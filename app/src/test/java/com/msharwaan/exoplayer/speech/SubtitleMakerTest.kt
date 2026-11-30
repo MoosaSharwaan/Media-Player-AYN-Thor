@@ -140,6 +140,26 @@ class SubtitleMakerTest {
         assertNull(maker.lastRunDied())
     }
 
+    /** The next scan finds the made file next to the video: still one row, the made one (D58). */
+    @Test
+    fun theNextScanDoesntListItTwice() = runBlocking {
+        val f = video()
+        db.library().insertSubtitles(listOf(SubtitleFile(mediaFileId = f.id, uri = "content://doc/made", fileName = "Frieren - 01.en-audio.srt", language = "en", source = SubtitleMaker.SOURCE)))
+        db.library().replaceSubtitles(f.id, listOf(SubtitleFile(mediaFileId = f.id, uri = "content://tree/found", fileName = "Frieren - 01.en-audio.srt", language = "en-audio")))
+        assertEquals(listOf(SubtitleMaker.SOURCE), db.library().subtitlesOf(f.id).map { it.source })
+    }
+
+    /** A crash is written down with where it happened, for Diagnostics (D61). */
+    @Test
+    fun aCrashIsWrittenDown() {
+        com.msharwaan.exoplayer.diagnostics.CrashLog.write(context, Thread.currentThread(), IllegalStateException("boom"))
+        val report = com.msharwaan.exoplayer.diagnostics.CrashLog.last(context)!!
+        assertTrue(report.contains("IllegalStateException: boom"))
+        assertTrue(report.contains("SubtitleMakerTest.aCrashIsWrittenDown"))
+        assertTrue(com.msharwaan.exoplayer.diagnostics.CrashLog.unseen(context))
+        assertTrue("mentioned once", !com.msharwaan.exoplayer.diagnostics.CrashLog.unseen(context))
+    }
+
     @Test
     fun englishSpeechIsWrittenAsSaid() {
         var translate: Boolean? = null

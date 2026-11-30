@@ -156,9 +156,12 @@ interface LibraryDao {
     @Transaction
     suspend fun replaceSubtitles(fileId: Long, subs: List<SubtitleFile>) {
         clearLocalSubtitles(fileId)
-        // A subtitle downloaded next to the video is found by the scan too: keep the one row.
-        val downloaded = subtitlesOf(fileId).map { it.uri }.toSet()
-        val fresh = subs.filter { it.uri !in downloaded }
+        // A subtitle downloaded or made next to the video (D37, D58) is found by the scan too: keep
+        // the one row, matched by address or, as the folder can name it differently, by file name.
+        val kept = subtitlesOf(fileId)
+        val uris = kept.map { it.uri }.toSet()
+        val names = kept.map { it.fileName.lowercase() }.toSet()
+        val fresh = subs.filter { it.uri !in uris && it.fileName.lowercase() !in names }
         if (fresh.isNotEmpty()) insertSubtitles(fresh)
     }
 }

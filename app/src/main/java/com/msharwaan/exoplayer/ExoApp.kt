@@ -3,6 +3,7 @@ package com.msharwaan.exoplayer
 import com.msharwaan.exoplayer.player.PreviewPrefs
 import com.msharwaan.exoplayer.player.Preview
 import android.app.Application
+import com.msharwaan.exoplayer.diagnostics.CrashLog
 import com.msharwaan.exoplayer.data.AppDatabase
 import com.msharwaan.exoplayer.library.LibraryPrefs
 import com.msharwaan.exoplayer.library.LibraryScanner
@@ -18,6 +19,12 @@ import kotlinx.coroutines.SupervisorJob
 
 /** The application. Holds nothing that runs in the background (decision D32). */
 class ExoApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Where a crash happened, written down for Diagnostics (D61).
+        CrashLog.install(this)
+    }
+
     val db: AppDatabase by lazy { AppDatabase.create(this) }
     val prefs: LibraryPrefs by lazy { LibraryPrefs(this) }
     val scanner: LibraryScanner by lazy { LibraryScanner(this, db) }
