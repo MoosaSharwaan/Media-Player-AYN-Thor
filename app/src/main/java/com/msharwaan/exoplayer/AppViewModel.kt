@@ -1,6 +1,7 @@
 package com.msharwaan.exoplayer
 
 import kotlinx.coroutines.withContext
+import com.msharwaan.exoplayer.diagnostics.CrashLog
 import com.msharwaan.exoplayer.library.Cleanup
 import com.msharwaan.exoplayer.library.LibrarySpec
 import com.msharwaan.exoplayer.library.PasskeyEntry
@@ -189,7 +190,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         player.onStopMakingSubtitles = { exo.maker.stop(); showNotice("Stopping…") }
         viewModelScope.launch { exo.maker.status.collect { player.showMakerStatus(it?.fileId, it?.text) } }
         // The app ended mid-run last time: say so, and why (D58).
-        exo.maker.lastRunDied()?.let(::showNotice)
+        (exo.maker.lastRunDied() ?: if (CrashLog.unseen(app)) "The app crashed last time. Diagnostics (hold Select, press Start) has the report: Share crash report sends it." else null)
+            ?.let(::showNotice)
         viewModelScope.launch { exo.maker.made.collect { player.addSubtitle(it) } }
         // Fetch info's progress and its end, from the background runner. Making subtitles
         // reports through its own row in the player instead (D58).

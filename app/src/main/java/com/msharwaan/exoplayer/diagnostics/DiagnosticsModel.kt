@@ -40,7 +40,11 @@ class DiagnosticsModel(private val context: Context) {
         NEXT_MODE("Top screen: next display mode"),
         RESET_MODE("Top screen: default mode"),
         CLEAR_LOG("Clear key log"),
+        SHARE_CRASH("Share crash report"),
     }
+
+    /** The last crash written down by [CrashLog]: what failed and where (D61). */
+    val lastCrash: String? get() = CrashLog.last(context)
 
     private val _displays = MutableStateFlow(readDisplays())
     val displays: StateFlow<List<DisplayInfo>> = _displays.asStateFlow()
@@ -145,6 +149,15 @@ class DiagnosticsModel(private val context: Context) {
             }
             Test.RESET_MODE -> _topModeId.value = 0
             Test.CLEAR_LOG -> _keyLog.value = emptyList()
+            // Only when you press it: Android's share sheet, to send the report wherever you choose.
+            Test.SHARE_CRASH -> CrashLog.last(context)?.let { report ->
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Exo Player crash report")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, report)
+                runCatching {
+                    context.startActivity(android.content.Intent.createChooser(send, "Share crash report").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
         }
     }
 
