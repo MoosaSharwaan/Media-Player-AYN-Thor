@@ -306,7 +306,7 @@ p { margin: 0; }
 </style>
 
 <header class="masthead wrap">
-  <div class="eyebrow">Exo Player v1.0.10 · released Nov 30, 2026 · running on the Thor; v1 gates being tested</div>
+  <div class="eyebrow">Exo Player v1.0.11 · released Dec 1, 2026 · running on the Thor; v1 gates being tested</div>
   <h1>Both screens, every state, and the plan behind them</h1>
   <p class="lede">The mockup of each screen state, drawn to the Thor's real proportions, with the build plan by category and the display and layout rules. Decisions are marked <b>(decided)</b>. The Build tab shows how far the app has got and what its screens actually look like.</p>
 </header>
@@ -377,9 +377,9 @@ p { margin: 0; }
 
   <!-- ================= BUILD ================= -->
   <section class="view" id="build" role="tabpanel" aria-labelledby="tab-build" hidden>
-    <div><h2>Build progress</h2><p class="lede" style="margin-top:6px">v1 was built in stages, each committed once it compiled and its tests passed, then released as v1.0.0 to v1.0.10 from what you found on the Thor. It runs on the Thor now; what v1 still needs is its two gates. The screens below are drawn by the app's own code at the Thor's pixel sizes, using the open-movie sample art.</p></div>
+    <div><h2>Build progress</h2><p class="lede" style="margin-top:6px">v1 was built in stages, each committed once it compiled and its tests passed, then released as v1.0.0 to v1.0.11 from what you found on the Thor. It runs on the Thor now; what v1 still needs is its two gates. The screens below are drawn by the app's own code at the Thor's pixel sizes, using the open-movie sample art.</p></div>
     <div class="stages" id="stages"></div>
-    <p class="lede"><a href="https://github.com/MoosaSharwaan/Media-Player-AYN-Thor/releases/tag/v1.0.10">Release v1.0.10 on GitHub</a> · <a href="https://github.com/MoosaSharwaan/Media-Player-AYN-Thor/releases/download/v1.0.10/exo-player-v1.0.10.apk">Download the APK (46 MB)</a></p>
+    <p class="lede"><a href="https://github.com/MoosaSharwaan/Media-Player-AYN-Thor/releases/tag/v1.0.11">Release v1.0.11 on GitHub</a> · <a href="https://github.com/MoosaSharwaan/Media-Player-AYN-Thor/releases/download/v1.0.11/exo-player-v1.0.11.apk">Download the APK (46 MB)</a></p>
 
     <div><h2>Battery against VLC: the estimate</h2><p class="lede" style="margin-top:6px">Worked out, not measured: from what each app does every second during a film, the Snapdragon 8 Gen 2's published figures and AMOLED panel behaviour. An emulator can't help here (no hardware decoder, no power model). Treat the numbers as ±30–50 %; Gate 2 on the Thor gives the real ones. 1 % of the 6,000 mAh battery per hour ≈ 0.23 W.</p></div>
     <div class="pw-grid">
@@ -1063,7 +1063,7 @@ p { margin: 0; }
   var gates = [
     ["v0", "Two-screen test app + mockups", "Probe app measures the Thor; layouts compared", 0, "part", "Mockups done; the measuring page is in the app (Select + Start). Its readings, from the Thor, are still to record"],
     ["G1", "Gate 1", "Both screens work with buttons and touch; probe questions answered; layout chosen", 1, "part", "Running on the Thor: both screens, buttons and touch work. Left: the diagnostics readings, lid / sleep / AYN swap, launching from a frontend"],
-    ["v1", "First usable player", "Library, artwork, resume, auto-next, subtitles, libraries", 0, "part", "Built, and released as v1.0.0–v1.0.10 from what you found on the Thor. Done once Gate 2 passes"],
+    ["v1", "First usable player", "Library, artwork, resume, auto-next, subtitles, libraries", 0, "part", "Built, and released as v1.0.0–v1.0.11 from what you found on the Thor. Done once Gate 2 passes"],
     ["G2", "Gate 2", "Battery ≤ VLC (±3%); 95% of 100 filenames match", 1, "todo", "The battery and heat test, and your 100 file names"],
     ["v2", "Comfort", "Backup, frontends, sleep timer, background audio, TV output, full ASS", 0, "todo", "Next after the gates: see the upgrade path"],
     ["G3", "Gate 3", "No battery regression", 1, "todo", ""],
@@ -1071,9 +1071,12 @@ p { margin: 0; }
   ];
   var STATUS = { done: "Built", part: "In progress", todo: "Not started" };
 
-  // Where the app is and where it goes next (D49–D61 built in v1.0.4–v1.0.10).
+  // Where the app is and where it goes next (D49–D62 built in v1.0.4–v1.0.11).
   var PATH = [
-    { t: "Now: v1.0.10", s: "Released Nov 30, 2026.", st: "done", pill: "Released", items: [
+    { t: "Now: v1.0.11", s: "Released Dec 1, 2026.", st: "done", pill: "Released", items: [
+      "Fixed: choosing any .srt or .vtt crashed the app (a regex Android rejects); subtitles made from the sound now switch on and stay (D62)",
+      "Every regex checked against Android's rules in the tests"] },
+    { t: "v1.0.10", s: "Released Nov 30, 2026.", st: "done", pill: "Released", items: [
       "Crashes are written down: Diagnostics shows the last one, Share crash report sends it on a press (D61)",
       "Subtitles made from the sound are listed once after a scan"] },
     { t: "v1.0.9", s: "Released Nov 29, 2026.", st: "done", pill: "Released", items: [
@@ -1087,8 +1090,7 @@ p { margin: 0; }
       "Anime ASS subtitles: no drawing numbers, signs where they belong, once (D57)",
       "First open from the bottom screen no longer goes to recents (D55)",
       "Before it: libraries, previews and L1 / R1 (v1.0.6), FFmpeg video for AVI (v1.0.4)"] },
-    { t: "Next: v1.0.11", s: "Fixes and small things from the Thor.", st: "part", pill: "Next", items: [
-      "The crash after making subtitles (a Kotlin exception, per the Thor): waiting on the crash report",
+    { t: "Next: v1.0.12", s: "Fixes and small things from the Thor.", st: "part", pill: "Next", items: [
       "Subtitles from the sound: time an episode on the Thor; a faster Base model option if it's too slow",
       "AVI lag: waiting on a photo of the paused screen's playback info to see where it comes from",
       "Thumbnails from the file when there's no artwork: cover art, else a frame 10 % in; the file's own title or description tags",
@@ -1369,6 +1371,7 @@ p { margin: 0; }
     ["v1.0.8", "done", "7e355d1", "English subtitles from the sound.", ["Start › English subtitles: Whisper Small on the Thor listens and writes English, translating as it goes (D58)", "190 MB model downloaded on the first press only; nothing runs unless pressed", "Same native code tested on a PC on Japanese speech: lines within 0.2 s of the voice", "147 tests"]],
     ["v1.0.9", "done", "4d9ab1d", "Crash fixes and scrolling bottom screens.", ["Whisper's text crosses as bytes; no JNI call with an exception pending; progress updates the notification (D60)", "A run the app died in is reported; Diagnostics lists how the app last ended", "Player controls, Start menu and Fix match scroll on a short bottom screen (D59)", "152 tests"]],
     ["v1.0.10", "done", "cf739aa", "Crash reports.", ["Uncaught errors written down with where they happened; Diagnostics shows them and shares on a press (D61)", "Made subtitles matched by file name too, so a scan doesn't list them twice", "155 tests"]],
+    ["v1.0.11", "done", "beecc4c", "The subtitle-file crash, found by the crash report.", ["A bare } in SubtitleText's tag regex: valid in Java, rejected by Android's ICU; every own .srt/.vtt crashed the app (D62)", "RegexAndroidTest checks every pattern; all 34 compiled with ICU", "157 tests"]],
     ["Gates 1 and 2", "todo", "", "What v1 still needs: the Thor itself.", ["Gate 1: both screens, buttons and touch on the device", "Gate 2: battery against VLC; 95 % of your 100 file names matched"]]
   ];
   document.getElementById("stages").innerHTML = STAGES.map(function (g) {
