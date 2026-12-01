@@ -13,7 +13,9 @@ object SubtitleText {
 
     private val TIME = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})""")
     private val ARROW = Regex("""\s*-->\s*""")
-    private val TAGS = Regex("""<[^>]+>|\{\\[^}]*}""")
+    // Every brace escaped: Android's pattern engine (ICU) rejects a bare "}", which Java on a PC
+    // allows. It crashed the app whenever an .srt was chosen (D62).
+    private val TAGS = Regex("""<[^>]+>|\{\\[^\}]*\}""")
 
     fun parse(text: String): List<Cue> {
         val lines = text.replace("﻿", "").replace("\r\n", "\n").replace('\r', '\n').split('\n')
